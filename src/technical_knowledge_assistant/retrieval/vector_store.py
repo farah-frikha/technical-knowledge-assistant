@@ -4,7 +4,6 @@ import psycopg
 from dotenv import load_dotenv
 
 
-# Load environment variables from .env
 load_dotenv()
 
 
@@ -18,26 +17,57 @@ def get_connection():
     )
 
     return connection
-def insert_chunk(content: str, document_name: str, embedding: list[float]):
-    connection = get_connection()
 
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO document_chunks (content, document_name, embedding)
-                VALUES (%s, %s, %s)
-                """,
-                (content, document_name, embedding)
-            )
 
-        connection.commit()
+def get_or_create_document(
+    connection,
+    name: str,
+    content_hash: str
+) -> tuple[int, bool]:
 
-    except Exception as e:
-        print(f"Error occurred while inserting chunk: {e}")
-        connection.rollback()
-    finally:
-        connection.close()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO documents (name, content_hash)
+            VALUES (%s, %s)
+            ON CONFLICT (content_hash) DO NOTHING
+            RETURNING id
+            """,
+            (name, content_hash)
+        )
+
+        result = cursor.fetchone()
+
+        if result is not None:
+            return result[0], True
+
+        cursor.execute(
+            """
+            SELECT id
+            FROM documents
+            WHERE content_hash = %s
+            """,
+            (content_hash,)
+        )
+
+        return cursor.fetchone()[0], False
+
+def insert_chunk(
+    connection,
+    content: str,
+    document_id: int,
+    embedding: list[float]
+):
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO document_chunks (content, document_id, embedding)
+            VALUES (%s, %s, %s)
+            """,
+            (content, document_id, embedding)
+        )
+
+
 def search_similar_chunks(
     query_embedding: list[float],
     limit: int = 3
@@ -49,10 +79,13 @@ def search_similar_chunks(
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT content, document_name,
-                       embedding <=> %s::vector AS distance
-                FROM document_chunks
-                WHERE embedding <=> %s::vector < 0.5
+                SELECT
+                    chunks.content,
+                    documents.name,
+                    chunks.embedding <=> %s::vector AS distance
+                FROM document_chunks AS chunks
+                JOIN documents
+                    ON chunks.document_id = documents.id
                 ORDER BY distance
                 LIMIT %s
                 """,

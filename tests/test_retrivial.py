@@ -1,56 +1,74 @@
+import hashlib
+import uuid
+
 from technical_knowledge_assistant.embeddings.embedder import Embedder
 
 from technical_knowledge_assistant.retrieval.vector_store import (
     get_connection,
+    get_or_create_document,
     insert_chunk,
     search_similar_chunks
 )
-def clean_test_data():
-    connection = get_connection()
 
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                DELETE FROM document_chunks
-                WHERE document_name LIKE 'retrieval_test_%'
-                """
-            )
 
-        connection.commit()
-
-    finally:
-        connection.close()
-def test_search_similar_chunks():
-    clean_test_data() 
+def test_search_similar_chunks(cleanup_test_documents):
     embedder = Embedder()
 
-    # Prepare test documents
+    # 1. Prepare test chunks
     chunks = [
         "Docker allows applications to run in isolated containers.",
         "PostgreSQL is a relational database management system.",
         "Docker containers provide application isolation."
     ]
 
-    # Generate embeddings and insert chunks
-    for index, chunk in enumerate(chunks):
-        embedding = embedder.generate_embedding(chunk)
+    # 2. Create a unique test document
+    unique_id = uuid.uuid4().hex
 
-        insert_chunk(
-            content=chunk,
-            document_name=f"retrieval_test_{index}.md",
-            embedding=embedding
+    document_name = f"pytest_retrieval_test_{unique_id}.md"
+
+    content_hash = hashlib.sha256(
+        "\n".join(chunks).encode("utf-8")
+    ).hexdigest()
+
+    connection = get_connection()
+
+    try:
+        document_id, created = get_or_create_document(
+            connection=connection,
+            name=document_name,
+            content_hash=content_hash
         )
 
-    # Generate query embedding
+        # 3. Generate embeddings and insert chunks
+        for chunk in chunks:
+            embedding = embedder.generate_embedding(chunk)
+
+            insert_chunk(
+                connection=connection,
+                content=chunk,
+                document_id=document_id,
+                embedding=embedding
+            )
+
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+    # 4. Generate query embedding
     query = "How can I isolate my application?"
     query_embedding = embedder.generate_embedding(query)
 
-    # Search for similar chunks
+    # 5. Search for similar chunks
     results = search_similar_chunks(
         query_embedding=query_embedding,
         limit=2
     )
+
     for result in results:
         content, document_name, distance = result
 
@@ -58,5 +76,6 @@ def test_search_similar_chunks():
         print(f"Content: {content}")
         print(f"Cosine distance: {distance}")
         print("-------------------------")
+
     assert len(results) == 2
     assert "Docker" in results[0][0]
