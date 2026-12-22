@@ -70,9 +70,10 @@ def test_search_similar_chunks(cleanup_test_documents):
     )
 
     for result in results:
-        content, document_name, distance = result
+        content, document_name, page_number, distance = result
 
         print(f"Document: {document_name}")
+        print(f"Page: {page_number}")
         print(f"Content: {content}")
         print(f"Cosine distance: {distance}")
         print("-------------------------")

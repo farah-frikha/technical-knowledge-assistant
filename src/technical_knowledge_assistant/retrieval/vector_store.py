@@ -52,20 +52,29 @@ def get_or_create_document(
 
         return cursor.fetchone()[0], False
 
+
 def insert_chunk(
     connection,
     content: str,
     document_id: int,
-    embedding: list[float]
+    embedding: list[float],
+    page_number: int | None = None
 ):
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            INSERT INTO document_chunks (content, document_id, embedding)
-            VALUES (%s, %s, %s)
+            INSERT INTO document_chunks (
+                content,
+                document_id,
+                embedding,
+                page_number
+            )
+            VALUES (%s, %s, %s, %s)
             """,
-            (content, document_id, embedding)
+            (content, document_id, embedding, page_number)
         )
+
+
 
 
 def search_similar_chunks(
@@ -82,6 +91,7 @@ def search_similar_chunks(
                 SELECT
                     chunks.content,
                     documents.name,
+                    chunks.page_number,
                     chunks.embedding <=> %s::vector AS distance
                 FROM document_chunks AS chunks
                 JOIN documents

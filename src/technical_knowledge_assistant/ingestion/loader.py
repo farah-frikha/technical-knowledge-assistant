@@ -27,7 +27,23 @@ def load_pdf(file_path: str) -> str:
 
     return "\n".join(pages_text)
 
+def load_document_with_pages(file_path: str) -> list[tuple[str, int | None]]:
+    path = validate_file(file_path)
+    extension = path.suffix.lower()
 
+    if extension == ".pdf":
+        reader = PdfReader(path)
+
+        return [
+            (page.extract_text() or "", page_number)
+            for page_number, page in enumerate(reader.pages, start=1)
+        ]
+
+    elif extension in [".txt", ".md"]:
+        return [(path.read_text(encoding="utf-8"), None)]
+
+    else:
+        raise ValueError(f"Unsupported file format: {extension}")
 def load_text(file_path: str) -> str:
     path = validate_file(file_path)
     return path.read_text(encoding="utf-8")

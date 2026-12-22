@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 from technical_knowledge_assistant.ingestion.loader import load_document
-
+from technical_knowledge_assistant.ingestion.loader import (
+    load_document_with_pages
+)
 
 def test_load_pdf():
     text = load_document("documents/sample.pdf")
@@ -37,3 +39,17 @@ def test_unsupported_format(tmp_path):
 
     with pytest.raises(ValueError):
         load_document(str(file_path))
+
+def test_load_pdf_with_pages():
+    from pathlib import Path
+
+    pdf_path = Path("documents/sample.pdf")
+
+    pages = load_document_with_pages(str(pdf_path))
+
+    assert len(pages) > 0
+
+    for content, page_number in pages:
+        assert isinstance(content, str)
+        assert isinstance(page_number, int)
+        assert page_number >= 1
