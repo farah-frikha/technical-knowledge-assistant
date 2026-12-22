@@ -3,8 +3,9 @@ from technical_knowledge_assistant.retrieval.retriever import RetrievedChunk
 from technical_knowledge_assistant.retrieval.retriever import Retriever
 from technical_knowledge_assistant.llm.groq_client import GroqClient
 from technical_knowledge_assistant.rag.prompt_builder import build_prompt
-
-
+from technical_knowledge_assistant.llm.groq_client import GroqClientError
+from unittest.mock import Mock
+import pytest 
 class FakeRetriever:
 
     def retrieve(self, question):
@@ -114,3 +115,21 @@ def test_build_context_without_page_number():
     assert "[Source 1: python_guide.md]" in context
     assert "page" not in context
     assert "Python is a programming language." in context
+def test_rag_chain_propagates_groq_error():
+    retriever = Mock()
+    llm = Mock()
+
+    retriever.retrieve.return_value = [
+        RetrievedChunk(
+            content="Docker packages applications.",
+            document_name="docker.md",
+            distance=0.1
+        )
+    ]
+
+    llm.generate.side_effect = GroqClientError("Groq unavailable")
+
+    chain = RAGChain(retriever=retriever, llm=llm)
+
+    with pytest.raises(GroqClientError, match="Groq unavailable"):
+        chain.answer("What is Docker?")
